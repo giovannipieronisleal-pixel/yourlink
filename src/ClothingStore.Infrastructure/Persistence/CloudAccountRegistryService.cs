@@ -837,6 +837,12 @@ public sealed class CloudAccountRegistryService
                 SaveToDiskUnsafe();
 
             var effectiveTier = ResolveEffectivePlan(match.PlanTier, match.PlanExpiresAt, now);
+            var isFreeTrial = effectiveTier != StoreSettings.PlanTierBasic &&
+                              string.Equals(match.PlanBillingKind, BillingKindFreeTrial, StringComparison.OrdinalIgnoreCase);
+            var canClaimTrial = !match.HasUsedFreeTrial &&
+                                match.IsEmailVerified &&
+                                string.Equals(effectiveTier, StoreSettings.PlanTierBasic, StringComparison.OrdinalIgnoreCase);
+
             var dto = new CloudPlanStatusDto(
                 PlanTier: effectiveTier,
                 PlanExpiresAt: effectiveTier == StoreSettings.PlanTierBasic ? null : match.PlanExpiresAt,
@@ -848,9 +854,114 @@ public sealed class CloudAccountRegistryService
                 IsRecurringSubscription: match.IsRecurringSubscription,
                 BillingGraceEndsAt: match.BillingGraceEndsAt,
                 IsBillingSuspended: match.IsBillingSuspended,
-                BillingWarningMessage: match.BillingWarningMessage);
+                BillingWarningMessage: match.BillingWarningMessage,
+                IsFreeTrial: isFreeTrial,
+                CanClaimFreeTrial: canClaimTrial);
 
             return (dto, MapToSummary(match));
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public const int FreePremiumTrialDays = 7;
+    public const string BillingKindFreeTrial = "TesteGratis7Dias";
+
+    public async Task<CloudClaimFreeTrialResponse> ClaimFreePremiumTrialAsync(
+        string? rawSessionToken,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(rawSessionToken))
+        {
+            return new CloudClaimFreeTrialResponse(false, "Sessão na nuvem ausente ou inválida.");
+        }
+
+        var tokenHash = HashSessionTokenSha256(rawSessionToken.Trim());
+        var tokenHashBytes = Encoding.ASCII.GetBytes(tokenHash);
+        var now = DateTimeOffset.UtcNow;
+
+        await _lock.WaitAsync(ct);
+        try
+        {
+            RefreshFromDiskIfModifiedUnsafe();
+            CloudAccountEntry? matched = null;
+            foreach (var acc in _state.Accounts)
+            {
+                if (acc.Sessions is null || acc.Sessions.Count == 0)
+                    continue;
+
+                foreach (var s in acc.Sessions)
+                {
+                    if (s.ExpiresAt <= now || string.IsNullOrWhiteSpace(s.TokenHash))
+                        continue;
+
+                    var storedBytes = Encoding.ASCII.GetBytes(s.TokenHash);
+                    if (storedBytes.Length == tokenHashBytes.Length &&
+                        System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(storedBytes, tokenHashBytes))
+                    {
+                        matched = acc;
+                        break;
+                    }
+                }
+
+                if (matched is not null)
+                    break;
+            }
+
+            if (matched is null)
+                return new CloudClaimFreeTrialResponse(false, "Sessão expirada. Entre novamente na sua conta.");
+
+            if (!matched.IsEmailVerified)
+                return new CloudClaimFreeTrialResponse(false, "Confirme seu e-mail com o código de 6 dígitos antes de ativar os 7 dias grátis.");
+
+            var currentEffective = ResolveEffectivePlan(matched.PlanTier, matched.PlanExpiresAt, now);
+            if (!string.Equals(currentEffective, StoreSettings.PlanTierBasic, StringComparison.OrdinalIgnoreCase))
+            {
+                return new CloudClaimFreeTrialResponse(false, $"Sua conta já possui o plano {currentEffective} ativo.");
+            }
+
+            if (matched.HasUsedFreeTrial)
+            {
+                return new CloudClaimFreeTrialResponse(false, "Esta conta já utilizou o período de teste grátis de 7 dias do Plano Premium.");
+            }
+
+            var expiresAt = now.AddDays(FreePremiumTrialDays);
+            matched.PlanTier = StoreSettings.PlanTierPremium;
+            matched.PlanExpiresAt = expiresAt;
+            matched.PlanBillingKind = BillingKindFreeTrial;
+            matched.PlanRevokedAt = null;
+            matched.IsRecurringSubscription = false;
+            matched.BillingGraceEndsAt = null;
+            matched.IsBillingSuspended = false;
+            matched.BillingWarningMessage = null;
+            matched.IsSiteActive = true;
+            matched.HasUsedFreeTrial = true;
+            matched.PlanUpdatedAt = now;
+            matched.UpdatedAt = now;
+
+            SaveToDiskUnsafe();
+
+            var status = new CloudPlanStatusDto(
+                PlanTier: StoreSettings.PlanTierPremium,
+                PlanExpiresAt: expiresAt,
+                IsSiteActive: true,
+                StoreName: matched.StoreName,
+                StoreSlug: matched.StoreSlug,
+                IsCourtesyVip: false,
+                PlanRevokedAt: null,
+                IsRecurringSubscription: false,
+                BillingGraceEndsAt: null,
+                IsBillingSuspended: false,
+                BillingWarningMessage: null,
+                IsFreeTrial: true,
+                CanClaimFreeTrial: false);
+
+            return new CloudClaimFreeTrialResponse(
+                Success: true,
+                Message: $"🎁 7 dias grátis do Plano Premium ativados até {expiresAt.ToLocalTime():dd/MM/yyyy}! Todos os 10 temas profissionais e relatórios estão liberados.",
+                PlanStatus: status);
         }
         finally
         {
@@ -1222,6 +1333,7 @@ public sealed class CloudAccountRegistryService
         public DateTimeOffset? LockoutEndsAt { get; set; }
         public bool IsEmailVerified { get; set; }
         public DateTimeOffset? EmailVerifiedAt { get; set; }
+        public bool HasUsedFreeTrial { get; set; }
         public List<CloudAccountSessionEntry> Sessions { get; set; } = [];
         public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
         public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

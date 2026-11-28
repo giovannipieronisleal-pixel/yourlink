@@ -1,59 +1,87 @@
 @using System.Globalization
 @using ClothingStore.Domain.Entities
+@using ClothingStore.Infrastructure.Persistence
 @inject PlatformPortalService PortalService
+@inject RemoteConfigAndTelemetryStore TelemetryStore
 @inject NavigationManager Navigation
 
 @if (_snapshot is null)
 {
     <section class="ylk-portal-loading">
         <span class="lux-hero-eyebrow">YouLink • Plataforma para Lojas</span>
-        <h2>Carregando central de downloads e informações...</h2>
+        <h2>Carregando central oficial YouLink...</h2>
     </section>
 }
 else
 {
+    <HeadContent>
+        <script type="application/ld+json">@((MarkupString)FaqJsonLd)</script>
+    </HeadContent>
+
     <section id="o-que-e" class="ylk-portal-hero">
         <div class="ylk-portal-hero-main">
             <span class="ylk-portal-badge">
-                Versão Oficial v@_snapshot.AppVersion • Windows &amp; Android
+                🎁 7 Dias Grátis do Plano Premium • 0% de Comissão por Venda
             </span>
             <h1 class="ylk-portal-title">
-                Crie sua loja online em minutos e venda pelo WhatsApp e Pix
+                Coloque sua loja na bio do Instagram em 5 minutos e receba por Pix e WhatsApp
             </h1>
             <p class="ylk-portal-subtitle">
-                O <strong>YouLink</strong> é um aplicativo completo e gratuito para você baixar no computador (Windows) ou celular (Android), cadastrar seus produtos com fotos, variações e controle de estoque e publicar sua vitrine na internet em 1 clique — sem precisar programar nada.
+                Crie sua vitrine agora direto pelo navegador (funciona em <strong>iPhone, Android e PC</strong> sem instalar nada) ou baixe nosso aplicativo oficial. Você começa com <strong>7 dias grátis do Plano Premium</strong> (10 temas profissionais, controle de estoque por cor/tamanho e Pix 100% direto na sua conta).
             </p>
 
             <div class="ylk-portal-cta-row">
-                <a href="#downloads" class="lux-btn lux-btn-primary">⬇️ Baixar YouLink Grátis</a>
-                <a href="/como-instalar" class="lux-btn lux-btn-outline">📲 Como Instalar</a>
-                <a href="#planos" class="lux-btn lux-btn-outline">💎 Ver Planos</a>
+                <a href="/painel/index.html"
+                   @onclick='() => TrackClick("cta_open_pwa")'
+                   class="lux-btn lux-btn-primary"
+                   style="font-weight: 800; padding: 0.88rem 1.35rem;">
+                    ⚡ Criar Minha Loja Grátis Agora (Sem Baixar)
+                </a>
+                <a href="#downloads" class="lux-btn lux-btn-outline">⬇️ Apps Windows &amp; Android</a>
+                <a href="#planos" class="lux-btn lux-btn-outline">💎 Preços e Planos</a>
                 @if (!string.IsNullOrWhiteSpace(SupportWhatsappUrl))
                 {
                     <a href="@SupportWhatsappUrl"
                        target="_blank"
                        rel="noopener noreferrer"
                        class="lux-btn lux-btn-whatsapp">
-                        💬 Falar com Suporte
+                        💬 Falar com Especialista
                     </a>
                 }
             </div>
 
             <div class="ylk-portal-highlights">
-                <span>✓ Vitrine pronta 24h</span>
-                <span>✓ Pix direto na sua conta</span>
-                <span>✓ Estoque por cor e tamanho</span>
-                <span>✓ Windows + Android</span>
+                <span>✓ 7 dias grátis do Premium (sem cartão)</span>
+                <span>✓ Pix 100% na sua conta (0% taxa YouLink)</span>
+                <span>✓ Funciona em iPhone, Android e PC</span>
+                <span>✓ Link pronto /loja/sua-marca</span>
             </div>
         </div>
 
-        <aside class="ylk-portal-aside-card" aria-label="Acessar loja publicada">
-            <span class="ylk-portal-aside-tag">Acesso Rápido a Lojas</span>
-            <h2>Já tem uma loja publicada?</h2>
-            <p>
-                Digite o nome curto (slug) da sua loja para abrir a vitrine direto no navegador:
-            </p>
+        <aside class="ylk-portal-aside-card" aria-label="Demonstração rápida e acesso a lojas">
+            <span class="ylk-portal-aside-tag">Veja na Prática • Em 3 Passos</span>
+            <h2>Como começar a usar o YouLink hoje</h2>
+            <div style="display: flex; flex-direction: column; gap: 0.6rem; margin: 0.75rem 0 1rem; font-size: 0.86rem;">
+                <div style="padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--brand-surface-subtle, rgba(15,23,42,0.04)); border: 1px solid var(--brand-border, #e2e8f0);">
+                    <strong>1. Cadastre em segundos:</strong> tire a foto pelo celular, escolha cores/tamanhos e defina o estoque real.
+                </div>
+                <div style="padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--brand-surface-subtle, rgba(15,23,42,0.04)); border: 1px solid var(--brand-border, #e2e8f0);">
+                    <strong>2. Cole na bio do Instagram:</strong> seu link <code>/loja/sua-loja</code> abre rápido em qualquer celular sem travar.
+                </div>
+                <div style="padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--brand-surface-subtle, rgba(15,23,42,0.04)); border: 1px solid var(--brand-border, #e2e8f0);">
+                    <strong>3. Venda 24h:</strong> o cliente escolhe na sacola, paga via Pix direto para você ou chama no chat/WhatsApp.
+                </div>
+            </div>
 
+            <a href="/painel/index.html"
+               @onclick='() => TrackClick("cta_open_pwa")'
+               class="lux-btn lux-btn-primary"
+               style="width: 100%; text-align: center; font-weight: 800;">
+                🚀 Testar 7 Dias Grátis no Navegador →
+            </a>
+
+            <div class="ylk-portal-aside-divider"></div>
+            <p style="font-size: 0.82rem; margin: 0 0 0.45rem; font-weight: 700;">Já conhece uma loja YouLink? Abra a vitrine:</p>
             <form class="ylk-portal-lookup-form" @onsubmit="OpenMerchantStore" @onsubmit:preventDefault>
                 <div class="ylk-portal-slug-input-wrap">
                     <span class="ylk-portal-slug-prefix">/loja/</span>
@@ -63,8 +91,8 @@ else
                            aria-label="Nome ou slug da loja"
                            @bind="_storeSlugInput" />
                 </div>
-                <button type="submit" class="lux-btn lux-btn-primary ylk-portal-lookup-btn">
-                    Abrir Vitrine da Loja →
+                <button type="submit" class="lux-btn lux-btn-outline ylk-portal-lookup-btn">
+                    Abrir Vitrine →
                 </button>
             </form>
 
@@ -72,81 +100,164 @@ else
             {
                 <p class="ylk-portal-lookup-hint">@_lookupHint</p>
             }
-
-            <div class="ylk-portal-aside-divider"></div>
-            <p class="ylk-portal-aside-foot">
-                Quer gerenciar sua loja direto no navegador (Android, iPhone ou PC) sem baixar APK e com atualização automática?
-            </p>
-            <a href="/painel/index.html" class="lux-btn lux-btn-primary" style="width: 100%; text-align: center; margin-top: 0.5rem;">
-                ⚡ Abrir Painel Web / App Sem APK →
-            </a>
         </aside>
     </section>
 
     <section class="ylk-portal-section">
         <div class="ylk-portal-section-head">
-            <span class="lux-hero-eyebrow">O que é o YouLink</span>
-            <h2>Tudo que sua loja precisa em um só aplicativo</h2>
-            <p>Feito para lojistas e empreendedores que querem controle real de estoque e uma loja bonita na internet sem mensalidades abusivas.</p>
+            <span class="lux-hero-eyebrow">Feito para Quem Vende Todo Dia</span>
+            <h2>Ideal para negócios que vendem pelo Instagram e WhatsApp</h2>
+            <p>Pare de responder "tem tamanho M?" ou perder vendas de madrugada. Sua vitrine mostra só o que tem em estoque.</p>
         </div>
 
         <div class="ylk-portal-feature-grid">
             <article class="ylk-portal-card">
                 <span class="ylk-portal-icon">🛍️</span>
-                <h3>Vitrine Online em 1 Clique</h3>
-                <p>Publique seu catálogo em segundos com endereço próprio (<code>/loja/sua-loja</code>) para colocar na bio do Instagram e enviar no WhatsApp.</p>
+                <h3>Varejo, Grades &amp; Coleções</h3>
+                <p>Grade completa por cor, tamanho ou opção, baixa automática de estoque e 10 temas editoriais prontos para destacar cada item.</p>
             </article>
 
             <article class="ylk-portal-card">
-                <span class="ylk-portal-icon">🎨</span>
-                <h3>Grade de Cores e Tamanhos</h3>
-                <p>Cadastre produtos com variações de cor, tamanho ou modelo, SKU, fotos e alerta automático quando o estoque estiver acabando.</p>
+                <span class="ylk-portal-icon">💍</span>
+                <h3>Semijoias, Pratas &amp; Acessórios</h3>
+                <p>Temas escuros de alto padrão (Ônix Dourado, Noite Veludo) que destacam o brilho dos itens e passam confiança imediata.</p>
+            </article>
+
+            <article class="ylk-portal-card">
+                <span class="ylk-portal-icon">🍰</span>
+                <h3>Doces, Cestas &amp; Encomendas</h3>
+                <p>Cardápio e catálogo organizado por categoria, observações na sacola, limite de raio de entrega em km e pagamento Pix antecipado.</p>
+            </article>
+
+            <article class="ylk-portal-card">
+                <span class="ylk-portal-icon">💄</span>
+                <h3>Cosméticos, Perfumaria &amp; Presentes</h3>
+                <p>Busca instantânea, kits promocionais, cálculo estimado de frete pelos Correios e atendimento direto pelo chat da loja ou WhatsApp.</p>
             </article>
 
             <article class="ylk-portal-card">
                 <span class="ylk-portal-icon">💠</span>
-                <h3>Pix Automático na Sua Conta</h3>
-                <p>Conecte seu Mercado Pago dentro do próprio app com 1 clique e receba pedidos por Pix com confirmação automática e sem taxas ocultas da plataforma.</p>
+                <h3>Pix 100% Seu, Sem Intermediação</h3>
+                <p>Use sua chave Pix direta ou conecte seu Mercado Pago em 1 clique. O dinheiro cai na hora na sua conta, sem comissão por pedido.</p>
             </article>
 
             <article class="ylk-portal-card">
-                <span class="ylk-portal-icon">💻</span>
-                <h3>Computador Windows e Android</h3>
-                <p>Use no balcão pelo Windows ou no celular Android em qualquer lugar. Você gerencia produtos, pedidos e caixa com rapidez.</p>
-            </article>
-
-            <article class="ylk-portal-card">
-                <span class="ylk-portal-icon">🧾</span>
-                <h3>Caixa, Frete e Relatórios</h3>
-                <p>Registre vendas presenciais e pedidos vindos do site, calcule frete para entrega e acompanhe o resumo financeiro do negócio.</p>
-            </article>
-
-            <article class="ylk-portal-card">
-                <span class="ylk-portal-icon">🔒</span>
-                <h3>Zero Configuração Técnica</h3>
-                <p>Você não precisa saber configurar servidores ou programar. Baixe o aplicativo oficial, monte sua vitrine e comece a vender.</p>
+                <span class="ylk-portal-icon">📊</span>
+                <h3>Caixa, Estoque e Lucro na Mão</h3>
+                <p>Gerencie pelo navegador no iPhone/Android ou pelo aplicativo instalado no PC do balcão, com alertas de reposição em tempo real.</p>
             </article>
         </div>
     </section>
 
+    <section id="planos" class="ylk-portal-section">
+        <div class="ylk-portal-section-head">
+            <span class="lux-hero-eyebrow">Transparência Total • Sem Taxa por Venda</span>
+            <h2>Comece com 7 dias grátis do Premium — depois escolha seu plano</h2>
+            <p>
+                Criar sua conta e testar todos os recursos por 7 dias é <strong>100% gratuito e não pede cartão</strong>.
+                Após o teste, mantenha sua loja ativa a partir de @FormatBrl(_snapshot.BasicPlanMonthlyPrice)/mês (com <strong>servidor 24h + HTTPS inclusos</strong> e 0% de comissão sobre suas vendas).
+            </p>
+        </div>
+
+        <div class="ylk-portal-plans-grid">
+            <article class="ylk-portal-plan-card">
+                <span class="ylk-portal-plan-tier">Plano Básico</span>
+                <div class="ylk-portal-plan-price">@FormatBrl(_snapshot.BasicPlanMonthlyPrice)<span>/mês</span></div>
+                <p class="ylk-portal-plan-desc">Para começar a vender com link profissional na bio e organizar o estoque.</p>
+                <ul class="ylk-portal-plan-list">
+                    <li>Vitrine Minimalista Luxo publicada 24h + HTTPS</li>
+                    <li>Link próprio <code>/loja/sua-loja</code> incluso</li>
+                    <li>Sacola, chat da loja e pedidos no WhatsApp</li>
+                    <li>Controle de estoque por cor e tamanho</li>
+                </ul>
+                <a href="/painel/index.html"
+                   @onclick='() => TrackClick("cta_open_pwa")'
+                   class="lux-btn lux-btn-outline ylk-portal-dl-btn">
+                    Começar 7 Dias Grátis →
+                </a>
+            </article>
+
+            <article class="ylk-portal-plan-card ylk-portal-plan-featured">
+                <div class="ylk-portal-plan-badge">Melhor Custo-Benefício</div>
+                <span class="ylk-portal-plan-tier">Plano Intermediário</span>
+                <div class="ylk-portal-plan-price">@FormatBrl(_snapshot.IntermediaryPlanMonthlyPrice)<span>/mês</span></div>
+                <p class="ylk-portal-plan-desc">Para lojas em crescimento que querem Pix na vitrine e relatórios financeiros.</p>
+                <ul class="ylk-portal-plan-list">
+                    <li>Tudo do Plano Básico + produtos ilimitados</li>
+                    <li>3 temas profissionais de vitrine à escolha</li>
+                    <li>Checkout Pix direto na vitrine + frete Correios</li>
+                    <li>Painel Quanto Vendeu e histórico de vendas</li>
+                </ul>
+                <a href="/painel/index.html"
+                   @onclick='() => TrackClick("cta_open_pwa")'
+                   class="lux-btn lux-btn-primary ylk-portal-dl-btn">
+                    Testar Grátis Agora →
+                </a>
+            </article>
+
+            <article class="ylk-portal-plan-card">
+                <span class="ylk-portal-plan-tier">Plano Premium Sob Medida</span>
+                <div class="ylk-portal-plan-price">@FormatBrl(_snapshot.PremiumPlanMonthlyPrice)<span>/mês</span></div>
+                <p class="ylk-portal-plan-desc">A experiência máxima: todos os 10 temas (incluindo escuros), personalização e marca limpa.</p>
+                <ul class="ylk-portal-plan-list">
+                    <li><strong>Liberado grátis nos seus primeiros 7 dias!</strong></li>
+                    <li>Todos os 10 temas profissionais + cores e fontes sob medida</li>
+                    <li>Pix automático Mercado Pago + Estúdio IA de descrições</li>
+                    <li><strong>Remove o selo "Feito com YouLink"</strong> do rodapé da loja</li>
+                </ul>
+                <a href="/painel/index.html"
+                   @onclick='() => TrackClick("cta_open_pwa")'
+                   class="lux-btn lux-btn-outline ylk-portal-dl-btn">
+                    Testar Premium 7 Dias Grátis →
+                </a>
+            </article>
+        </div>
+
+        <p class="ylk-portal-plans-footnote">
+            💡 <strong>Quer economizar na renovação ou tem um código Gift Card promocional?</strong> Dentro do painel você pode resgatar cupons VIP instantâneos ou contratar pacotes de múltiplos meses via Pix.
+            Consulte nossa <a href="/privacidade">Política de Privacidade (LGPD)</a> e os <a href="/termos">Termos de Uso</a>.
+        </p>
+    </section>
+
     <section id="downloads" class="ylk-portal-section ylk-portal-downloads-wrap">
         <div class="ylk-portal-section-head">
-            <span class="lux-hero-eyebrow">Downloads Oficiais • v@_snapshot.AppVersion</span>
-            <h2>Baixe o YouLink para Windows ou Android</h2>
+            <span class="lux-hero-eyebrow">Acesso em Qualquer Aparelho • v@_snapshot.AppVersion</span>
+            <h2>Use no navegador agora ou baixe o aplicativo para Windows e Android</h2>
             <p>
-                Escolha a versão ideal para o seu aparelho. Arquivos oficiais compilados diretamente do repositório oficial do YouLink.
+                Sua conta sincroniza em nuvem entre o Painel Web (iPhone, Android e PC) e os aplicativos instalados.
             </p>
         </div>
 
         <div class="ylk-portal-download-grid">
             <article class="ylk-portal-download-card ylk-portal-download-featured">
                 <div class="ylk-portal-dl-top">
-                    <span class="ylk-portal-dl-pill">Recomendado para PC</span>
+                    <span class="ylk-portal-dl-pill">Mais Rápido • Sem Instalar</span>
+                    <span class="ylk-portal-dl-ver">iPhone • Android • PC</span>
+                </div>
+                <h3>🌐 Painel Web (PWA Instantâneo)</h3>
+                <p>
+                    Funciona imediatamente no Safari, Chrome ou Edge, sem aviso do Windows e sem precisar baixar APK. Você também pode adicionar à tela inicial do celular.
+                </p>
+                <div class="ylk-portal-dl-meta">
+                    <span>Acesso: <strong>Instantâneo 24h na nuvem</strong></span>
+                    <span>Atualização: <strong>Automática</strong></span>
+                </div>
+                <a href="/painel/index.html"
+                   @onclick='() => TrackClick("cta_open_pwa")'
+                   class="lux-btn lux-btn-primary ylk-portal-dl-btn">
+                    ⚡ Abrir Painel Web Agora
+                </a>
+            </article>
+
+            <article class="ylk-portal-download-card">
+                <div class="ylk-portal-dl-top">
+                    <span class="ylk-portal-dl-pill ylk-portal-dl-pill-alt">Computador de Balcão</span>
                     <span class="ylk-portal-dl-ver">v@_snapshot.AppVersion</span>
                 </div>
                 <h3>🪟 Windows — Instalador (.exe)</h3>
                 <p>
-                    Assistente completo em português: cria atalho na área de trabalho e atualiza o aplicativo com 1 clique sempre que sair versão nova.
+                    Ideal para caixa e gestão no computador da loja. Cria atalho na área de trabalho e atualiza em 1 clique.
+                    (<a href="@_snapshot.WindowsZipDownloadUrl" download="@_snapshot.WindowsZipAssetName" rel="noopener noreferrer">ou baixe em .ZIP portável</a>)
                 </p>
                 <div class="ylk-portal-dl-meta">
                     <span>Arquivo: <code>@_snapshot.WindowsSetupAssetName</code></span>
@@ -158,32 +269,9 @@ else
                 <a href="@_snapshot.WindowsSetupDownloadUrl"
                    download="@_snapshot.WindowsSetupAssetName"
                    rel="noopener noreferrer"
-                   class="lux-btn lux-btn-primary ylk-portal-dl-btn">
-                    ⬇️ Baixar Instalador Windows
-                </a>
-            </article>
-
-            <article class="ylk-portal-download-card">
-                <div class="ylk-portal-dl-top">
-                    <span class="ylk-portal-dl-pill ylk-portal-dl-pill-alt">Portável</span>
-                    <span class="ylk-portal-dl-ver">v@_snapshot.AppVersion</span>
-                </div>
-                <h3>📦 Windows — Versão ZIP</h3>
-                <p>
-                    Ideal se você preferir não instalar no sistema: extraia os arquivos em uma pasta no computador ou pendrive e abra <code>YouLink.exe</code>.
-                </p>
-                <div class="ylk-portal-dl-meta">
-                    <span>Arquivo: <code>@_snapshot.WindowsZipAssetName</code></span>
-                    @if (!string.IsNullOrWhiteSpace(_snapshot.WindowsZipSizeLabel))
-                    {
-                        <span>Tamanho: <strong>@_snapshot.WindowsZipSizeLabel</strong></span>
-                    }
-                </div>
-                <a href="@_snapshot.WindowsZipDownloadUrl"
-                   download="@_snapshot.WindowsZipAssetName"
-                   rel="noopener noreferrer"
+                   @onclick='() => TrackClick("cta_download_windows")'
                    class="lux-btn lux-btn-outline ylk-portal-dl-btn">
-                    ⬇️ Baixar ZIP Portável (.zip)
+                    ⬇️ Baixar para Windows
                 </a>
             </article>
 
@@ -194,7 +282,7 @@ else
                 </div>
                 <h3>🤖 Android — Aplicativo (.apk)</h3>
                 <p>
-                    Cadastre novos produtos direto pela câmera do celular, acompanhe pedidos online e controle seu estoque na palma da mão.
+                    Aplicativo nativo Android para fotografar produtos, controlar estoque e acompanhar conversas e pedidos na palma da mão.
                 </p>
                 <div class="ylk-portal-dl-meta">
                     <span>Arquivo: <code>@_snapshot.AndroidApkAssetName</code></span>
@@ -206,130 +294,81 @@ else
                 <a href="@_snapshot.AndroidApkDownloadUrl"
                    download="@_snapshot.AndroidApkAssetName"
                    rel="noopener noreferrer"
+                   @onclick='() => TrackClick("cta_download_android")'
                    class="lux-btn lux-btn-outline ylk-portal-dl-btn">
-                    ⬇️ Baixar App Android (.apk)
+                    ⬇️ Baixar APK Android
                 </a>
             </article>
         </div>
 
         <div class="ylk-portal-install-notes">
-            <div>
-                <strong>Dica rápida no Windows:</strong> Caso o Windows Defender SmartScreen exiba um aviso por ser um instalador independente recente, clique em <em>Mais informações</em> e depois em <em>Executar assim mesmo</em>.
-            </div>
-            <div>
-                <strong>Dica rápida no Android:</strong> Após baixar o arquivo <code>.apk</code>, toque nele e habilite a permissão "Instalar apps desconhecidos" para o seu navegador caso solicitado.
-            </div>
             <div class="ylk-portal-releases-link-row" style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;">
                 <a href="/como-instalar" style="font-weight: 700;">
-                    📖 Abrir guia visual passo a passo: Como instalar no Windows e Android →
+                    📖 Precisa de ajuda para instalar o .exe ou .apk? Veja o guia passo a passo →
                 </a>
                 <a href="@_snapshot.ReleasesAllUrl" target="_blank" rel="noopener noreferrer">
-                    ↗ Ver notas da versão e histórico completo de lançamentos no GitHub
+                    ↗ Notas de lançamento e hashes SHA-256 no GitHub
                 </a>
             </div>
         </div>
     </section>
 
-    <section id="como-usar" class="ylk-portal-section">
+    <section id="faq" class="ylk-portal-section">
         <div class="ylk-portal-section-head">
-            <span class="lux-hero-eyebrow">Passo a Passo</span>
-            <h2>Como começar a usar o YouLink hoje</h2>
-            <p>Em apenas 4 passos simples sua loja sai do papel e passa a atender clientes com vitrine própria.</p>
+            <span class="lux-hero-eyebrow">Perguntas Frequentes</span>
+            <h2>Tire suas dúvidas antes de criar sua loja</h2>
+            <p>Respostas diretas sobre preços, recebimento via Pix, CNPJ e funcionamento no celular.</p>
         </div>
 
-        <div class="ylk-portal-steps-grid">
-            <article class="ylk-portal-step-card">
-                <span class="ylk-portal-step-num">01</span>
-                <h3>Baixe e configure sua loja</h3>
-                <p>Instale o YouLink no Windows ou Android. No primeiro acesso, defina o nome da loja, o slug do link (<code>/loja/sua-loja</code>), logotipo e seu número de WhatsApp.</p>
-            </article>
+        <div style="display: flex; flex-direction: column; gap: 0.75rem; max-width: 860px; margin: 0 auto;">
+            <details class="ylk-portal-card" style="padding: 1rem 1.2rem; cursor: pointer;">
+                <summary style="font-weight: 800; font-size: 1rem;">Preciso ter CNPJ para criar minha loja no YouLink?</summary>
+                <p style="margin: 0.65rem 0 0; color: var(--brand-text-muted, #475569); line-height: 1.55;">
+                    Não! Você pode criar e publicar sua vitrine como pessoa física (CPF), MEI ou empresa (CNPJ), recebendo pagamentos normalmente na sua chave Pix ou conta Mercado Pago.
+                </p>
+            </details>
 
-            <article class="ylk-portal-step-card">
-                <span class="ylk-portal-step-num">02</span>
-                <h3>Cadastre categorias e produtos</h3>
-                <p>Adicione fotos dos produtos, preço de venda, descrição e as quantidades reais por variação para nunca vender o que acabou.</p>
-            </article>
+            <details class="ylk-portal-card" style="padding: 1rem 1.2rem; cursor: pointer;">
+                <summary style="font-weight: 800; font-size: 1rem;">O dinheiro das vendas passa pelo YouLink ou tem taxa de comissão?</summary>
+                <p style="margin: 0.65rem 0 0; color: var(--brand-text-muted, #475569); line-height: 1.55;">
+                    O dinheiro vai <strong>100% direto para a sua conta</strong> (sua chave Pix ou seu Mercado Pago conectado). O YouLink cobra <strong>0% de comissão</strong> sobre suas vendas — você paga apenas a mensalidade fixa do plano escolhido após os 7 dias de teste grátis.
+                </p>
+            </details>
 
-            <article class="ylk-portal-step-card">
-                <span class="ylk-portal-step-num">03</span>
-                <h3>Publique sua loja em 1 clique</h3>
-                <p>No menu da loja, clique em <strong>Publicar Loja</strong>. O aplicativo envia sua vitrine automaticamente para o ar em segundos — pronta para compartilhar.</p>
-            </article>
+            <details class="ylk-portal-card" style="padding: 1rem 1.2rem; cursor: pointer;">
+                <summary style="font-weight: 800; font-size: 1rem;">Como funcionam os 7 dias grátis? Preciso cadastrar cartão?</summary>
+                <p style="margin: 0.65rem 0 0; color: var(--brand-text-muted, #475569); line-height: 1.55;">
+                    Basta criar sua conta e confirmar seu e-mail com o código de 6 dígitos: liberamos na hora <strong>7 dias do Plano Premium</strong> sem pedir cartão de crédito. Ao final do período, você escolhe se deseja assinar o Básico, Intermediário ou Premium via Pix.
+                </p>
+            </details>
 
-            <article class="ylk-portal-step-card">
-                <span class="ylk-portal-step-num">04</span>
-                <h3>Receba no WhatsApp ou Pix</h3>
-                <p>Conecte seu Mercado Pago nas configurações do app para aceitar Pix direto na sua conta e acompanhar novos pedidos e assinatura de planos sem sair do YouLink.</p>
-            </article>
+            <details class="ylk-portal-card" style="padding: 1rem 1.2rem; cursor: pointer;">
+                <summary style="font-weight: 800; font-size: 1rem;">Consigo usar no iPhone (iOS), Android e computador ao mesmo tempo?</summary>
+                <p style="margin: 0.65rem 0 0; color: var(--brand-text-muted, #475569); line-height: 1.55;">
+                    Sim! O <strong>Painel Web YouLink</strong> abre direto no navegador do iPhone, Android, tablet ou computador sem instalar nada, e sincroniza na nuvem com nossos aplicativos para Windows e Android.
+                </p>
+            </details>
+
+            <details class="ylk-portal-card" style="padding: 1rem 1.2rem; cursor: pointer;">
+                <summary style="font-weight: 800; font-size: 1rem;">Tem fidelidade ou multa se eu quiser cancelar?</summary>
+                <p style="margin: 0.65rem 0 0; color: var(--brand-text-muted, #475569); line-height: 1.55;">
+                    Nenhuma fidelidade e nenhuma multa. Você tem total liberdade sobre o seu catálogo e pode renovar mês a mês por Pix conforme o ritmo do seu negócio.
+                </p>
+            </details>
         </div>
-    </section>
-
-    <section id="planos" class="ylk-portal-section">
-        <div class="ylk-portal-section-head">
-            <span class="lux-hero-eyebrow">Planos do YouLink</span>
-            <h2>Escolha o plano ideal para o momento da sua loja</h2>
-            <p>Comece montando sua vitrine e escolha seu plano diretamente dentro do aplicativo (via Pix ou Assinatura Mercado Pago).</p>
-        </div>
-
-        <div class="ylk-portal-plans-grid">
-            <article class="ylk-portal-plan-card">
-                <span class="ylk-portal-plan-tier">Plano Básico</span>
-                <div class="ylk-portal-plan-price">@FormatBrl(_snapshot.BasicPlanMonthlyPrice)<span>/mês</span></div>
-                <p class="ylk-portal-plan-desc">Ideal para começar a vender online rapidamente e organizar seu estoque.</p>
-                <ul class="ylk-portal-plan-list">
-                    <li>Vitrine Minimalista Luxo publicada 24h</li>
-                    <li>Link próprio <code>/loja/sua-loja</code></li>
-                    <li>Pedidos diretos no WhatsApp</li>
-                    <li>Controle de estoque e variações</li>
-                </ul>
-                <a href="#downloads" class="lux-btn lux-btn-outline ylk-portal-dl-btn">Baixar e Assinar no App</a>
-            </article>
-
-            <article class="ylk-portal-plan-card ylk-portal-plan-featured">
-                <div class="ylk-portal-plan-badge">Mais Escolhido</div>
-                <span class="ylk-portal-plan-tier">Plano Intermediário</span>
-                <div class="ylk-portal-plan-price">@FormatBrl(_snapshot.IntermediaryPlanMonthlyPrice)<span>/mês</span></div>
-                <p class="ylk-portal-plan-desc">Para lojas em crescimento com catálogo amplo e mais opções de visual.</p>
-                <ul class="ylk-portal-plan-list">
-                    <li>Tudo do Plano Básico incluído</li>
-                    <li>Produtos ilimitados no catálogo</li>
-                    <li>Layouts extras e personalização de vitrine</li>
-                    <li>Relatórios financeiros e histórico de vendas</li>
-                </ul>
-                <a href="#downloads" class="lux-btn lux-btn-primary ylk-portal-dl-btn">Baixar e Assinar no App</a>
-            </article>
-
-            <article class="ylk-portal-plan-card">
-                <span class="ylk-portal-plan-tier">Plano Premium</span>
-                <div class="ylk-portal-plan-price">@FormatBrl(_snapshot.PremiumPlanMonthlyPrice)<span>/mês</span></div>
-                <p class="ylk-portal-plan-desc">Experiência completa com checkout Pix automatizado e visual editorial sob medida.</p>
-                <ul class="ylk-portal-plan-list">
-                    <li>Tudo do Plano Intermediário incluído</li>
-                    <li>Pix integrado direto na sua conta Mercado Pago</li>
-                    <li>Design editorial exclusivo para a marca</li>
-                    <li>Recursos prioritários e sincronização completa</li>
-                </ul>
-                <a href="#downloads" class="lux-btn lux-btn-outline ylk-portal-dl-btn">Baixar e Assinar no App</a>
-            </article>
-        </div>
-
-        <p class="ylk-portal-plans-footnote">
-            Valores atualizados diretamente da plataforma oficial. A ativação por Pix avulso, assinatura recorrente ou código promocional acontece dentro do próprio aplicativo YouLink.
-            Consulte também nossa <a href="/privacidade">Política de Privacidade (LGPD)</a> e os <a href="/termos">Termos de Uso</a>.
-        </p>
 
         @if (!string.IsNullOrWhiteSpace(SupportWhatsappUrl))
         {
-            <div class="ylk-portal-support-banner">
+            <div class="ylk-portal-support-banner" style="margin-top: 1.75rem;">
                 <div>
-                    <strong>Ficou com dúvida antes de escolher um plano?</strong>
-                    <span>Atendimento direto com a equipe YouLink pelo WhatsApp para ajudar na instalação ou contratação.</span>
+                    <strong>Quer ajuda para montar seus primeiros produtos agora?</strong>
+                    <span>Fale direto com nossa equipe no WhatsApp e tiramos suas dúvidas em minutos.</span>
                 </div>
                 <a href="@SupportWhatsappUrl"
                    target="_blank"
                    rel="noopener noreferrer"
                    class="lux-btn lux-btn-whatsapp">
-                    💬 Falar com Suporte no WhatsApp
+                    💬 Falar no WhatsApp Agora
                 </a>
             </div>
         }
@@ -339,6 +378,35 @@ else
 @code {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
+    private const string FaqJsonLd = """
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Preciso ter CNPJ para criar minha loja no YouLink?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Não! Você pode criar e publicar sua vitrine como pessoa física (CPF), MEI ou CNPJ, recebendo diretamente na sua chave Pix ou conta Mercado Pago." }
+        },
+        {
+          "@type": "Question",
+          "name": "O YouLink cobra comissão sobre as vendas?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Zero comissão sobre vendas. Os pagamentos por Pix caem 100% direto na conta do lojista." }
+        },
+        {
+          "@type": "Question",
+          "name": "Como funcionam os 7 dias grátis do Plano Premium?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Ao criar sua conta e confirmar seu e-mail, você recebe automaticamente 7 dias grátis do Plano Premium sem precisar informar cartão de crédito." }
+        },
+        {
+          "@type": "Question",
+          "name": "Funciona em iPhone, Android e PC?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Sim, pelo Painel Web instantâneo no navegador (iPhone, Android e PC) e também pelos aplicativos nativos para Windows e Android." }
+        }
+      ]
+    }
+    """;
+
     private PlatformPortalSnapshot? _snapshot;
     private string? _storeSlugInput;
     private string? _lookupHint;
@@ -346,11 +414,21 @@ else
     private string? SupportWhatsappUrl =>
         WhatsAppLinkBuilder.BuildSupportWhatsappUrl(
             _snapshot?.SupportWhatsappNumber,
-            "Olá! Vim pelo portal YouLink e gostaria de tirar uma dúvida.");
+            "Olá! Vim pelo portal YouLink e gostaria de tirar uma dúvida sobre criar minha loja.");
 
     protected override async Task OnInitializedAsync()
     {
         _snapshot = await PortalService.GetPortalSnapshotAsync(fetchLiveRelease: true);
+        _ = TelemetryStore.RecordFunnelEventAsync("portal_visit");
+        if (Navigation.Uri.Contains("ref=vitrine", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = TelemetryStore.RecordFunnelEventAsync("viral_badge_click");
+        }
+    }
+
+    private void TrackClick(string stage)
+    {
+        _ = TelemetryStore.RecordFunnelEventAsync(stage);
     }
 
     private void OpenMerchantStore()

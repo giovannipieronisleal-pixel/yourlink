@@ -120,3 +120,20 @@ public sealed record CloudPullStoreResponse(
     DateTimeOffset? SyncedAt,
     CloudCatalogSyncPayload? Payload,
     string? Message = null);
+
+/// <summary>
+/// Evento anônimo de funil de conversão (sem cookies de rastreamento nem dados pessoais — compatível com LGPD).
+/// </summary>
+public sealed record FunnelEventRequest(
+    string Stage,
+    string? Source = null,
+    string? Platform = null);
+
+/// <summary>
+/// Resumo consolidado do funil de aquisição e ativação (visita → clique → cadastro → trial → loja publicada → pedido → checkout).
+/// </summary>
+public sealed record FunnelMetricsSummaryDto(
+    DateTimeOffset GeneratedAt,
+    long TotalEvents,
+    IReadOnlyDictionary<string, long> CountsByStage,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, long>> DailyCountsLast14Days);

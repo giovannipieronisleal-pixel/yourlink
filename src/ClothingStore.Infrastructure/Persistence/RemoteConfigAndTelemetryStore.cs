@@ -15,9 +15,33 @@ public sealed class RemoteConfigAndTelemetryStore
     public const string RemoteConfigFileName = "remote_config.json";
     public const string TelemetryFileName = "client_telemetry.json";
     public const string ServerAiSecretFileName = "platform_ai_secret.json";
+    public const string FunnelMetricsFileName = "funnel_metrics.json";
     private const int MaxStoredErrors = 100;
 
+    public static readonly IReadOnlySet<string> AllowedFunnelStages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "portal_visit",
+        "cta_open_pwa",
+        "cta_download_windows",
+        "cta_download_android",
+        "viral_badge_click",
+        "signup_code_sent",
+        "signup_completed",
+        "free_trial_activated",
+        "store_published",
+        "first_order_created",
+        "plan_checkout_started"
+    };
+
     private sealed record StoredServerAiSecret(string? GeminiApiKey, DateTimeOffset UpdatedAt);
+
+    private sealed class StoredFunnelMetricsState
+    {
+        public long TotalEvents { get; set; }
+        public Dictionary<string, long> CountsByStage { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, Dictionary<string, long>> DailyCounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -28,6 +52,7 @@ public sealed class RemoteConfigAndTelemetryStore
     private readonly string _configPath;
     private readonly string _telemetryPath;
     private readonly string _aiSecretPath;
+    private readonly string _funnelPath;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
     public RemoteConfigAndTelemetryStore(string rootDirectory)
@@ -37,6 +62,7 @@ public sealed class RemoteConfigAndTelemetryStore
         _configPath = Path.Combine(fullRoot, RemoteConfigFileName);
         _telemetryPath = Path.Combine(fullRoot, TelemetryFileName);
         _aiSecretPath = Path.Combine(fullRoot, ServerAiSecretFileName);
+        _funnelPath = Path.Combine(fullRoot, FunnelMetricsFileName);
     }
 
     public async Task<RemoteFeatureConfigDto> GetRemoteConfigAsync(CancellationToken ct = default)
@@ -174,6 +200,107 @@ public sealed class RemoteConfigAndTelemetryStore
         {
             _lock.Release();
         }
+    }
+
+    public async Task<bool> RecordFunnelEventAsync(string? rawStage, CancellationToken ct = default)
+    {
+        var normalized = (rawStage ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalized) || !AllowedFunnelStages.Contains(normalized))
+            return false;
+
+        var now = DateTimeOffset.UtcNow;
+        var dayKey = now.ToString("yyyy-MM-dd");
+
+        await _lock.WaitAsync(ct);
+        try
+        {
+            var state = ReadFunnelUnsafe();
+            state.TotalEvents++;
+            state.CountsByStage[normalized] = state.CountsByStage.TryGetValue(normalized, out var c) ? c + 1 : 1;
+
+            if (!state.DailyCounts.TryGetValue(dayKey, out var dayMap))
+            {
+                dayMap = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                state.DailyCounts[dayKey] = dayMap;
+            }
+            dayMap[normalized] = dayMap.TryGetValue(normalized, out var dc) ? dc + 1 : 1;
+
+            // Mantém somente os últimos 30 dias no histórico diário para nunca inflar disco
+            if (state.DailyCounts.Count > 30)
+            {
+                var cutoffKeys = state.DailyCounts.Keys
+                    .OrderByDescending(k => k, StringComparer.Ordinal)
+                    .Skip(30)
+                    .ToList();
+                foreach (var oldKey in cutoffKeys)
+                {
+                    state.DailyCounts.Remove(oldKey);
+                }
+            }
+
+            state.UpdatedAt = now;
+            WriteAtomicallyUnsafe(_funnelPath, state);
+            return true;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public async Task<FunnelMetricsSummaryDto> GetFunnelMetricsSummaryAsync(CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            var state = ReadFunnelUnsafe();
+            var stageSnapshot = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var allowed in AllowedFunnelStages)
+            {
+                stageSnapshot[allowed] = state.CountsByStage.TryGetValue(allowed, out var val) ? val : 0;
+            }
+
+            var recentDays = state.DailyCounts
+                .OrderByDescending(kv => kv.Key, StringComparer.Ordinal)
+                .Take(14)
+                .ToDictionary(
+                    kv => kv.Key,
+                    kv => (IReadOnlyDictionary<string, long>)new Dictionary<string, long>(kv.Value, StringComparer.OrdinalIgnoreCase),
+                    StringComparer.Ordinal);
+
+            return new FunnelMetricsSummaryDto(
+                GeneratedAt: DateTimeOffset.UtcNow,
+                TotalEvents: state.TotalEvents,
+                CountsByStage: stageSnapshot,
+                DailyCountsLast14Days: recentDays);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    private StoredFunnelMetricsState ReadFunnelUnsafe()
+    {
+        if (!File.Exists(_funnelPath))
+            return new StoredFunnelMetricsState();
+
+        try
+        {
+            var raw = File.ReadAllText(_funnelPath, Encoding.UTF8);
+            var parsed = JsonSerializer.Deserialize<StoredFunnelMetricsState>(raw, JsonOptions);
+            if (parsed is not null)
+            {
+                parsed.CountsByStage ??= new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                parsed.DailyCounts ??= new Dictionary<string, Dictionary<string, long>>(StringComparer.OrdinalIgnoreCase);
+                return parsed;
+            }
+        }
+        catch
+        {
+        }
+
+        return new StoredFunnelMetricsState();
     }
 
     private StoredServerAiSecret? ReadAiSecretUnsafe()

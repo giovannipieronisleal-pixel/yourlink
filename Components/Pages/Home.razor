@@ -59,6 +59,42 @@
         </section>
     }
 
+    @if (Gateway.IsAdmin && _publicStore is not null && _summary is not null && ActivationDoneCount < 4 && !_dismissedChecklist)
+    {
+        <section class="adm-card" aria-label="Checklist de ativação da loja" style="padding: 1rem 1.1rem; border-left: 4px solid var(--adm-accent);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.55rem;">
+                <div>
+                    <strong style="font-size: 0.96rem;">🚀 Coloque sua loja para vender hoje (@ActivationDoneCount de 4 concluídos)</strong>
+                    <div style="font-size: 0.8rem; color: var(--adm-muted);">Complete os passos rápidos abaixo para receber seus primeiros pedidos:</div>
+                </div>
+                <button type="button" class="adm-btn adm-btn-outline" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;" @onclick="() => _dismissedChecklist = true">
+                    Ocultar
+                </button>
+            </div>
+            <div style="height: 6px; border-radius: 999px; background: var(--adm-border); overflow: hidden; margin-bottom: 0.75rem;">
+                <div style="height: 100%; width: @(ActivationDoneCount * 25)%; background: var(--adm-accent); transition: width 0.25s ease;"></div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.85rem;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                    <span>@(StepHasCustomName ? "✅" : "⬜") 1. Personalizar nome e link da loja</span>
+                    @if (!StepHasCustomName) { <a href="/configuracoes-loja" class="adm-btn adm-btn-outline" style="padding: 0.22rem 0.6rem; font-size: 0.76rem;">Configurar</a> }
+                </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                    <span>@(StepHasContactOrPix ? "✅" : "⬜") 2. Informar seu WhatsApp ou chave Pix</span>
+                    @if (!StepHasContactOrPix) { <a href="/configuracoes-loja" class="adm-btn adm-btn-outline" style="padding: 0.22rem 0.6rem; font-size: 0.76rem;">Definir</a> }
+                </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                    <span>@(StepHasFirstProduct ? "✅" : "⬜") 3. Cadastrar seu primeiro produto com foto</span>
+                    @if (!StepHasFirstProduct) { <a href="/produtos?novo=1" class="adm-btn adm-btn-primary" style="padding: 0.22rem 0.6rem; font-size: 0.76rem;">+ Produto</a> }
+                </div>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+                    <span>@(StepIsPublishedOnline ? "✅" : "⬜") 4. Publicar sua vitrine 24h na internet</span>
+                    @if (!StepIsPublishedOnline) { <a href="/configuracoes-loja" class="adm-btn adm-btn-accent" style="padding: 0.22rem 0.6rem; font-size: 0.76rem;">Publicar</a> }
+                </div>
+            </div>
+        </section>
+    }
+
     <!-- Botão Principal em Destaque (Largura Total, estilo Figma aprovado) -->
     @if (Gateway.CanManageProducts)
     {
@@ -220,7 +256,29 @@
     private int _pendingOrdersCount;
     private bool _showStockAlerts;
     private bool _copiedLink;
+    private bool _dismissedChecklist;
     private string? _error;
+
+    private bool StepHasCustomName =>
+        _publicStore is not null &&
+        !string.IsNullOrWhiteSpace(_publicStore.StoreName) &&
+        !string.Equals(_publicStore.StoreName.Trim(), "Minha Loja", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(_publicStore.StoreSlug.Trim(), "minha-loja", StringComparison.OrdinalIgnoreCase);
+
+    private bool StepHasContactOrPix =>
+        _publicStore is not null &&
+        ((!string.IsNullOrWhiteSpace(_publicStore.WhatsappNumber) && _publicStore.WhatsappNumber.Trim() != "5511900000000") ||
+         _publicStore.DirectPixSalesReady);
+
+    private bool StepHasFirstProduct => (_summary?.TotalVisibleProducts ?? 0) > 0;
+
+    private bool StepIsPublishedOnline => _publicStore?.LastOnlineSyncAt is not null;
+
+    private int ActivationDoneCount =>
+        (StepHasCustomName ? 1 : 0) +
+        (StepHasContactOrPix ? 1 : 0) +
+        (StepHasFirstProduct ? 1 : 0) +
+        (StepIsPublishedOnline ? 1 : 0);
 
     private string GreetingText
     {

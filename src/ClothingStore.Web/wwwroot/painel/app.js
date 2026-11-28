@@ -946,6 +946,11 @@
     const totalUnits = state.products.reduce((s, p) => s + totalStock(p), 0);
     const lowStock = lowStockCount();
     const pendingOrders = state.orders.filter((o) => (o.status || "").toLowerCase().includes("aguard") || (o.status || "").toLowerCase().includes("pend")).length;
+    const stepNameOk = !!(state.store.storeName && state.store.storeName.trim().toLowerCase() !== "minha loja" && state.store.storeSlug && state.store.storeSlug.trim().toLowerCase() !== "minha-loja");
+    const stepContactOk = !!((state.store.whatsappNumber && state.store.whatsappNumber.replace(/\D/g, "") !== "5511900000000" && state.store.whatsappNumber.replace(/\D/g, "").length >= 10) || (state.store.storePixKey && state.store.storePixKey.trim().length >= 5) || state.mpStatus?.isConnected);
+    const stepProdOk = visibleProducts > 0;
+    const stepPubOk = !!state.publishToken || (stepNameOk && stepProdOk);
+    const doneSteps = (stepNameOk ? 1 : 0) + (stepContactOk ? 1 : 0) + (stepProdOk ? 1 : 0) + (stepPubOk ? 1 : 0);
 
     return `
       <header class="yl-home-header">
@@ -974,6 +979,39 @@
           </button>
         </div>
       </section>
+
+      ${doneSteps < 4 && !state.hideChecklist ? `
+        <section class="adm-card" style="border-left:4px solid var(--adm-primary);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+            <div>
+              <strong style="font-size:0.96rem;">🚀 Primeiros passos para vender hoje (${doneSteps}/4)</strong>
+              <div style="font-size:0.8rem;color:var(--adm-muted);">Complete este guia rápido de 5 minutos para colocar sua vitrine no ar:</div>
+            </div>
+            <button type="button" class="adm-btn adm-btn-outline adm-btn-sm" id="dismiss-checklist-btn">Ocultar</button>
+          </div>
+          <div style="height:6px;border-radius:999px;background:var(--adm-border);overflow:hidden;margin-bottom:0.75rem;">
+            <div style="height:100%;width:${doneSteps * 25}%;background:var(--adm-primary);"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.48rem;font-size:0.86rem;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+              <span>${stepNameOk ? "✅" : "⬜"} 1. Definir nome e endereço da loja</span>
+              ${!stepNameOk ? `<button type="button" class="adm-btn adm-btn-outline adm-btn-sm" data-tab="settings">Configurar</button>` : ""}
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+              <span>${stepContactOk ? "✅" : "⬜"} 2. Informar seu WhatsApp ou chave Pix</span>
+              ${!stepContactOk ? `<button type="button" class="adm-btn adm-btn-outline adm-btn-sm" data-tab="settings">Definir</button>` : ""}
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+              <span>${stepProdOk ? "✅" : "⬜"} 3. Cadastrar seu 1º produto com foto</span>
+              ${!stepProdOk ? `<button type="button" class="adm-btn adm-btn-primary adm-btn-sm" id="checklist-new-prod-btn">+ Produto</button>` : ""}
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+              <span>${stepPubOk ? "✅" : "⬜"} 4. Publicar vitrine e colar na bio</span>
+              ${!stepPubOk ? `<button type="button" class="adm-btn adm-btn-success adm-btn-sm" id="checklist-pub-btn">Publicar</button>` : ""}
+            </div>
+          </div>
+        </section>
+      ` : ""}
 
       <button type="button" class="adm-btn adm-btn-primary" id="home-new-product-btn" style="width:100%;min-height:52px;font-size:1rem;font-weight:800;border-radius:14px;">+ Cadastrar novo produto</button>
 
@@ -1401,6 +1439,22 @@
           </a>
         ` : ""}
       </div>
+
+      ${plan.key === "Basico" ? `
+        <div class="adm-card" style="border:1.5px solid var(--adm-gold);background:rgba(245,158,11,0.08);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.85rem;flex-wrap:wrap;">
+            <div style="flex:1 1 260px;">
+              <div style="font-weight:800;font-size:1rem;">🎁 Experimente 7 Dias Grátis do Plano Premium</div>
+              <div style="font-size:0.84rem;color:var(--adm-muted);margin-top:0.2rem;">
+                Libere os 10 temas profissionais (incluindo escuros) e recursos completos sem informar cartão.
+              </div>
+            </div>
+            <button type="button" class="adm-btn adm-btn-primary" id="claim-free-trial-btn" ${state.busy ? "disabled" : ""}>
+              ${state.busy ? "Ativando..." : "🎁 Ativar 7 Dias Grátis"}
+            </button>
+          </div>
+        </div>
+      ` : ""}
 
       ${state.activePlanOrder ? renderPlanCheckoutCard() : ""}
 
@@ -2126,11 +2180,52 @@
     const saveDesignBtn = document.getElementById("save-design-btn");
     if (saveDesignBtn) saveDesignBtn.onclick = () => publishStoreToCloud("🎨 Aparência da loja aplicada no site!");
 
-    // Planos & VIP + Gift Card
+    // Planos & VIP + Gift Card + Trial 7 dias
+    const dismissChecklistBtn = document.getElementById("dismiss-checklist-btn");
+    if (dismissChecklistBtn) dismissChecklistBtn.onclick = () => { state.hideChecklist = true; render(); };
+
+    const checklistNewProd = document.getElementById("checklist-new-prod-btn");
+    if (checklistNewProd) checklistNewProd.onclick = openNewProduct;
+
+    const checklistPubBtn = document.getElementById("checklist-pub-btn");
+    if (checklistPubBtn) checklistPubBtn.onclick = () => publishStoreToCloud("☁️ Vitrine publicada! Agora copie o link acima e cole na bio do Instagram.");
+
+    const claimTrialBtn = document.getElementById("claim-free-trial-btn");
+    if (claimTrialBtn) {
+      claimTrialBtn.onclick = async () => {
+        if (!state.session?.cloudSessionToken) {
+          setStatus(null, "Entre novamente na sua conta para ativar os 7 dias grátis.");
+          return;
+        }
+        state.busy = true;
+        state.msgErr = null;
+        render();
+        try {
+          const res = await apiJson("/api/cloud/accounts/claim-free-trial", {
+            method: "POST",
+            headers: { "X-YouLink-Cloud-Token": state.session.cloudSessionToken }
+          });
+          state.store.planTier = "Premium";
+          state.planExpiresAt = res?.planStatus?.planExpiresAt || null;
+          saveSession({ ...state.session, planTier: "Premium" });
+          setStatus(res?.message || "🎁 7 dias grátis do Plano Premium ativados!", null);
+        } catch (err) {
+          setStatus(null, err.message);
+        } finally {
+          state.busy = false;
+          render();
+        }
+      };
+    }
+
     document.querySelectorAll("[data-buy-plan]").forEach((el) => {
       el.onclick = async () => {
         const planTier = el.getAttribute("data-buy-plan");
         const amount = Number(el.getAttribute("data-plan-price") || 49.90);
+        apiJson("/api/public/funnel/track", {
+          method: "POST",
+          body: JSON.stringify({ stage: "plan_checkout_started", platform: "pwa" })
+        }).catch(() => {});
         state.busy = true;
         state.msgErr = null;
         render();

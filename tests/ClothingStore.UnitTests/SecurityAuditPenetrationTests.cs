@@ -963,6 +963,91 @@ public sealed class SecurityAuditPenetrationTests
         }
     }
 
+    [TestMethod]
+    public async Task V1086_GrowthAndSecurity_HstsCsp_FunnelAnalytics_FreeTrial7Days_ViralBadge_And_ActivationChecklist()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"youlink_growth_v86_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var hasher = new Pbkdf2PasswordHasher();
+            var registry = new CloudAccountRegistryService(tempDir, hasher);
+            var telemetry = new RemoteConfigAndTelemetryStore(tempDir);
+
+            // 1) Analytics de Funil aceita etapas oficiais e rejeita chaves arbitrárias
+            Assert.IsTrue(await telemetry.RecordFunnelEventAsync("portal_visit"));
+            Assert.IsTrue(await telemetry.RecordFunnelEventAsync("cta_open_pwa"));
+            Assert.IsTrue(await telemetry.RecordFunnelEventAsync("signup_completed"));
+            Assert.IsFalse(await telemetry.RecordFunnelEventAsync("chave_maliciosa_invalida"));
+
+            var metrics = await telemetry.GetFunnelMetricsSummaryAsync();
+            Assert.AreEqual(3L, metrics.TotalEvents);
+            Assert.AreEqual(1L, metrics.CountsByStage["portal_visit"]);
+            Assert.AreEqual(1L, metrics.CountsByStage["cta_open_pwa"]);
+            Assert.AreEqual(1L, metrics.CountsByStage["signup_completed"]);
+
+            // 2) Teste grátis de 7 dias do Plano Premium:
+            // - Conta sem e-mail verificado NÃO pode resgatar
+            var unverifiedAcc = await registry.UpsertAccountAsync(new CloudAccountCredentialSyncDto(
+                FullName: "Sem Verificação",
+                Username: "semverif",
+                Email: "semverif@loja.com",
+                PasswordHash: hasher.HashPassword("Senha#2026")),
+                hasValidSyncKey: true,
+                emailVerifiedByServer: false);
+            var blockedTrial = await registry.ClaimFreePremiumTrialAsync(unverifiedAcc.CloudSessionToken);
+            Assert.IsFalse(blockedTrial.Success, "Conta não verificada nunca pode resgatar trial de 7 dias.");
+
+            // - Conta verificada resgata 7 dias de Premium uma única vez
+            var verifiedAcc = await registry.UpsertAccountAsync(new CloudAccountCredentialSyncDto(
+                FullName: "Nova Lojista",
+                Username: "novalojista",
+                Email: "nova@loja.com",
+                PasswordHash: hasher.HashPassword("Senha#2026")),
+                hasValidSyncKey: false,
+                emailVerifiedByServer: true);
+            Assert.IsTrue(verifiedAcc.Success);
+
+            var statusBefore = await registry.GetPlanStatusAsync("nova@loja.com", "novalojista", null);
+            Assert.IsNotNull(statusBefore);
+            Assert.IsTrue(statusBefore!.CanClaimFreeTrial);
+
+            var claimed = await registry.ClaimFreePremiumTrialAsync(verifiedAcc.CloudSessionToken);
+            Assert.IsTrue(claimed.Success);
+            Assert.AreEqual("Premium", claimed.PlanStatus!.PlanTier);
+            Assert.IsTrue(claimed.PlanStatus.IsFreeTrial);
+            Assert.IsFalse(claimed.PlanStatus.CanClaimFreeTrial);
+
+            // - Segunda tentativa na mesma conta é recusada (impede abuso infinito de trial)
+            var duplicateClaim = await registry.ClaimFreePremiumTrialAsync(verifiedAcc.CloudSessionToken);
+            Assert.IsFalse(duplicateClaim.Success);
+
+            // 3) Verifica cabeçalhos HSTS/CSP, selo viral, FAQ JSON-LD e checklist de ativação no código-fonte
+            var repoRoot = FindRepoRoot();
+            var programCs = await File.ReadAllTextAsync(Path.Combine(repoRoot, "src", "ClothingStore.Web", "Program.cs"));
+            var edgeWorkerJs = await File.ReadAllTextAsync(Path.Combine(repoRoot, "infra", "cloudflare-edge-worker", "src", "index.js"));
+            var portalRazor = await File.ReadAllTextAsync(Path.Combine(repoRoot, "src", "ClothingStore.Web", "Components", "Shared", "PlatformPortalView.razor"));
+            var webLayoutRazor = await File.ReadAllTextAsync(Path.Combine(repoRoot, "src", "ClothingStore.Web", "Components", "Layout", "MainLayout.razor"));
+            var mauiHomeRazor = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Components", "Pages", "Home.razor"));
+            var painelJs = await File.ReadAllTextAsync(Path.Combine(repoRoot, "src", "ClothingStore.Web", "wwwroot", "painel", "app.js"));
+
+            Assert.IsTrue(programCs.Contains("Strict-Transport-Security", StringComparison.Ordinal) &&
+                          programCs.Contains("Content-Security-Policy", StringComparison.Ordinal));
+            Assert.IsTrue(edgeWorkerJs.Contains("Strict-Transport-Security", StringComparison.Ordinal));
+            Assert.IsTrue(portalRazor.Contains("FAQPage", StringComparison.Ordinal) &&
+                          portalRazor.Contains("/painel/index.html", StringComparison.Ordinal));
+            Assert.IsTrue(webLayoutRazor.Contains("ShouldShowViralYouLinkBadge", StringComparison.Ordinal) &&
+                          webLayoutRazor.Contains("Feito com", StringComparison.Ordinal));
+            Assert.IsTrue(mauiHomeRazor.Contains("ActivationDoneCount", StringComparison.Ordinal));
+            Assert.IsTrue(painelJs.Contains("claim-free-trial-btn", StringComparison.Ordinal) &&
+                          painelJs.Contains("dismiss-checklist-btn", StringComparison.Ordinal));
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

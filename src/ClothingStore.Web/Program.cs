@@ -282,9 +282,28 @@ app.Use(async (context, next) =>
 {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     context.Response.Headers["X-Frame-Options"] = "DENY";
-    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     context.Response.Headers["X-Permitted-Cross-Domain-Policies"] = "none";
     context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
+    context.Response.Headers["Content-Security-Policy"] =
+        "default-src 'self' https: data: blob:; " +
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com; " +
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+        "font-src 'self' data: https://fonts.gstatic.com; " +
+        "img-src 'self' data: blob: https:; " +
+        "connect-src 'self' https: wss: ws:; " +
+        "frame-src 'self' https://challenges.cloudflare.com; " +
+        "frame-ancestors 'self'; " +
+        "base-uri 'self'; " +
+        "object-src 'none'";
+
+    if (!app.Environment.IsDevelopment() &&
+        (context.Request.IsHttps ||
+         string.Equals(context.Request.Headers["X-Forwarded-Proto"].FirstOrDefault(), "https", StringComparison.OrdinalIgnoreCase)))
+    {
+        context.Response.Headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    }
+
     await next();
 });
 
@@ -1185,6 +1204,32 @@ app.MapPost("/api/platform-sync/toggle-user-active/{userId:guid}", async (
     return Results.Ok(result);
 }).DisableAntiforgery();
 
+app.MapPost("/api/public/funnel/track", async (
+    FunnelEventRequest? request,
+    RemoteConfigAndTelemetryStore telemetryStore,
+    CancellationToken ct) =>
+{
+    var recorded = await telemetryStore.RecordFunnelEventAsync(request?.Stage, ct);
+    return Results.Ok(new { recorded });
+}).DisableAntiforgery().RequireCors("YouLinkPwaCors").RequireRateLimiting("chat-read");
+
+app.MapGet("/api/platform-sync/funnel-metrics", async (
+    HttpContext httpContext,
+    IClothingStoreRepository repository,
+    RemoteConfigAndTelemetryStore telemetryStore,
+    CancellationToken ct) =>
+{
+    if (!await IsAuthorizedSyncRequestAsync(httpContext, repository, ct))
+    {
+        return Results.Json(
+            new { error = "Chave de sincronização (X-YouLink-Sync-Key) inválida ou ausente." },
+            statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    var summary = await telemetryStore.GetFunnelMetricsSummaryAsync(ct);
+    return Results.Ok(summary);
+});
+
 app.MapGet("/planos/retorno", async (
     string? orderNumber,
     string? status,
@@ -1269,6 +1314,7 @@ app.MapPost("/api/cloud/publish-store", async (
     CloudCatalogSyncPayload payload,
     MultiTenantGatewayService gateway,
     CloudAccountRegistryService accountRegistry,
+    RemoteConfigAndTelemetryStore telemetryStore,
     CancellationToken ct) =>
 {
     try
@@ -1310,6 +1356,8 @@ app.MapPost("/api/cloud/publish-store", async (
                 payload.Settings.StoreName,
                 ct);
         }
+
+        _ = telemetryStore.RecordFunnelEventAsync("store_published", CancellationToken.None);
         await TryFlushCloudMirrorAsync(httpContext, ct);
 
         return Results.Ok(response);
@@ -1697,6 +1745,7 @@ app.MapPost("/api/cloud/accounts/register/send-code", async (
     CloudRegisterSendOtpRequest req,
     CloudAccountRegistryService accountRegistry,
     EmailOtpService emailOtp,
+    RemoteConfigAndTelemetryStore telemetryStore,
     CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(req.FullName) ||
@@ -1753,8 +1802,25 @@ app.MapPost("/api/cloud/accounts/register/send-code", async (
         return Results.BadRequest(new { error = sendRes.Message, sent = false, resendAfterSeconds = sendRes.ResendAfterSeconds });
     }
 
+    _ = telemetryStore.RecordFunnelEventAsync("signup_code_sent", CancellationToken.None);
     return Results.Ok(sendRes);
 }).DisableAntiforgery().RequireCors("YouLinkPwaCors").RequireRateLimiting("giftcard-strict");
+
+app.MapPost("/api/cloud/accounts/claim-free-trial", async (
+    HttpContext httpContext,
+    CloudAccountRegistryService accountRegistry,
+    RemoteConfigAndTelemetryStore telemetryStore,
+    CancellationToken ct) =>
+{
+    var rawToken = httpContext.Request.Headers["X-YouLink-Cloud-Token"].FirstOrDefault();
+    var res = await accountRegistry.ClaimFreePremiumTrialAsync(rawToken, ct);
+    if (!res.Success)
+        return Results.BadRequest(res);
+
+    _ = telemetryStore.RecordFunnelEventAsync("free_trial_activated", CancellationToken.None);
+    await TryFlushCloudMirrorAsync(httpContext, ct);
+    return Results.Ok(res);
+}).DisableAntiforgery().RequireCors("YouLinkPwaCors").RequireRateLimiting("auth-strict");
 
 app.MapPost("/api/cloud/accounts/register", async (
     HttpContext httpContext,
@@ -1763,6 +1829,7 @@ app.MapPost("/api/cloud/accounts/register", async (
     EmailOtpService emailOtp,
     IPasswordHasher passwordHasher,
     MultiTenantGatewayService gateway,
+    RemoteConfigAndTelemetryStore telemetryStore,
     CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(req.FullName) ||
@@ -1859,6 +1926,17 @@ app.MapPost("/api/cloud/accounts/register", async (
         return Results.Json(new { error = upsert.Message, requiresEmailOtp = upsert.RequiresEmailVerification }, statusCode: upsert.StatusCode);
 
     await gateway.StoreResolver.ConfirmOwnerEmailAcrossStoresAsync(cleanEmail, null, ct);
+
+    var trialClaim = await accountRegistry.ClaimFreePremiumTrialAsync(upsert.CloudSessionToken, ct);
+    _ = telemetryStore.RecordFunnelEventAsync("signup_completed", CancellationToken.None);
+    if (trialClaim.Success)
+    {
+        _ = telemetryStore.RecordFunnelEventAsync("free_trial_activated", CancellationToken.None);
+    }
+
+    var originForEmail = GetPublicOrigin(httpContext);
+    _ = emailOtp.SendWelcomeMerchantEmailBestEffortAsync(cleanEmail, req.FullName, originForEmail, trialClaim.Success, CancellationToken.None);
+
     await TryFlushCloudMirrorAsync(httpContext, ct);
     var verified = await accountRegistry.VerifyLoginAsync(new LoginRequest(cleanEmail, req.Password), ct);
     return Results.Ok(verified);

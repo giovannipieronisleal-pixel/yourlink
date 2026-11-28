@@ -253,6 +253,80 @@ public sealed class EmailOtpService
             Message: $"Código incorreto. Restam {MaxVerifyAttempts - nextAttempts} tentativa(s).");
     }
 
+    /// <summary>
+    /// Envia e-mail automático de boas-vindas e ativação em 10 minutos para novos lojistas (best-effort, nunca bloqueia o cadastro).
+    /// Reutiliza o mesmo provedor configurado no servidor (Brevo, Resend ou SMTP).
+    /// </summary>
+    public async Task<bool> SendWelcomeMerchantEmailBestEffortAsync(
+        string? rawEmail,
+        string? rawFullName,
+        string? portalBaseUrl,
+        bool trialActivated,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            var normalizedEmail = NormalizeEmail(rawEmail);
+            if (string.IsNullOrWhiteSpace(normalizedEmail))
+                return false;
+
+            var cfg = _configProvider();
+            var provider = ResolveActiveProvider(cfg);
+            if (string.Equals(provider, "None", StringComparison.Ordinal))
+                return false;
+
+            var cleanName = string.IsNullOrWhiteSpace(rawFullName)
+                ? "Lojista"
+                : rawFullName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+            var safeName = WebUtility.HtmlEncode(cleanName);
+            var cleanPortal = string.IsNullOrWhiteSpace(portalBaseUrl)
+                ? "https://youlink-loja.onrender.com"
+                : portalBaseUrl.Trim().TrimEnd('/');
+            var panelUrl = $"{cleanPortal}/painel/index.html";
+            var safePanelUrl = WebUtility.HtmlEncode(panelUrl);
+
+            var subject = trialActivated
+                ? $"🎉 Bem-vindo(a) ao YouLink, {cleanName}! Seus 7 dias grátis do Premium estão ativos"
+                : $"🎉 Bem-vindo(a) ao YouLink, {cleanName}! Sua conta está pronta";
+
+            var trialNoticeHtml = trialActivated
+                ? "<p style=\"margin: 0 0 14px; padding: 12px 14px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;\"><strong>🎁 Presente liberado:</strong> ativamos <strong>7 dias grátis do Plano Premium</strong> na sua conta (todos os 10 temas profissionais, relatórios de vendas e Pix sem comissão).</p>"
+                : string.Empty;
+
+            var html = $"""
+                <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #111827; font-size: 15px; line-height: 1.6; max-width: 540px;">
+                  <h2 style="margin: 0 0 12px; font-size: 20px;">Olá, {safeName}! Que alegria ter sua loja no YouLink 🚀</h2>
+                  {trialNoticeHtml}
+                  <p style="margin: 0 0 10px;"><strong>Coloque sua vitrine no ar nos próximos 10 minutos:</strong></p>
+                  <ol style="margin: 0 0 16px; padding-left: 20px;">
+                    <li>Defina o <strong>nome da sua loja</strong>, seu <strong>WhatsApp</strong> e sua chave Pix em Configurações.</li>
+                    <li>Cadastre seu <strong>primeiro produto</strong> com foto, variações e estoque.</li>
+                    <li>Toque em <strong>Publicar Agora</strong> e cole o link <code>/loja/sua-loja</code> na bio do seu Instagram!</li>
+                  </ol>
+                  <p style="margin: 0 0 18px;">
+                    <a href="{safePanelUrl}" style="display: inline-block; padding: 11px 18px; border-radius: 8px; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 700;">⚡ Abrir Meu Painel da Loja</a>
+                  </p>
+                  <p style="margin: 0; font-size: 13px; color: #6b7280;">Você pode acessar pelo navegador no celular/PC ou pelos aplicativos Windows e Android usando este mesmo e-mail.</p>
+                </div>
+                """;
+
+            var text = $"Olá, {cleanName}!\n\nSua conta no YouLink está pronta{(trialActivated ? " com 7 dias grátis do Plano Premium ativados" : "")}!\n\nPróximos passos:\n1) Defina o nome da loja e WhatsApp\n2) Cadastre seu primeiro produto\n3) Clique em Publicar Agora e compartilhe o link no Instagram e WhatsApp.\n\nAcesse seu painel: {panelUrl}";
+
+            var (ok, _) = provider switch
+            {
+                "Resend" => await SendCustomViaResendAsync(cfg, normalizedEmail, subject, html, text, ct),
+                "Brevo" => await SendCustomViaBrevoAsync(cfg, normalizedEmail, subject, html, text, ct),
+                "Smtp" => await SendCustomViaSmtpAsync(cfg, normalizedEmail, subject, html, text, ct),
+                _ => (false, null)
+            };
+            return ok;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static string ResolveActiveProvider(EmailOtpConfig cfg)
     {
         if (!string.IsNullOrWhiteSpace(cfg.ResendApiKey))
@@ -268,11 +342,20 @@ public sealed class EmailOtpService
         return "None";
     }
 
-    private async Task<(bool Ok, string? ErrorMessage)> SendViaResendAsync(
+    private Task<(bool Ok, string? ErrorMessage)> SendViaResendAsync(
         EmailOtpConfig cfg,
         string recipientEmail,
         string code,
         string contextLabel,
+        CancellationToken ct) =>
+        SendCustomViaResendAsync(cfg, recipientEmail, BuildEmailSubject(code), BuildEmailHtml(code, contextLabel), BuildEmailPlainText(code, contextLabel), ct);
+
+    private async Task<(bool Ok, string? ErrorMessage)> SendCustomViaResendAsync(
+        EmailOtpConfig cfg,
+        string recipientEmail,
+        string subject,
+        string html,
+        string text,
         CancellationToken ct)
     {
         var fromEmail = string.IsNullOrWhiteSpace(cfg.FromEmail) ? "onboarding@resend.dev" : cfg.FromEmail.Trim();
@@ -281,9 +364,9 @@ public sealed class EmailOtpService
         {
             from = $"{fromName} <{fromEmail}>",
             to = new[] { recipientEmail },
-            subject = BuildEmailSubject(code),
-            html = BuildEmailHtml(code, contextLabel),
-            text = BuildEmailPlainText(code, contextLabel),
+            subject,
+            html,
+            text,
             headers = new Dictionary<string, string>
             {
                 ["X-Entity-Ref-ID"] = Guid.NewGuid().ToString("N")
@@ -297,11 +380,20 @@ public sealed class EmailOtpService
         return await ExecuteProviderRequestAsync(req, "Resend", ct);
     }
 
-    private async Task<(bool Ok, string? ErrorMessage)> SendViaBrevoAsync(
+    private Task<(bool Ok, string? ErrorMessage)> SendViaBrevoAsync(
         EmailOtpConfig cfg,
         string recipientEmail,
         string code,
         string contextLabel,
+        CancellationToken ct) =>
+        SendCustomViaBrevoAsync(cfg, recipientEmail, BuildEmailSubject(code), BuildEmailHtml(code, contextLabel), BuildEmailPlainText(code, contextLabel), ct);
+
+    private async Task<(bool Ok, string? ErrorMessage)> SendCustomViaBrevoAsync(
+        EmailOtpConfig cfg,
+        string recipientEmail,
+        string subject,
+        string htmlContent,
+        string textContent,
         CancellationToken ct)
     {
         var fromName = string.IsNullOrWhiteSpace(cfg.FromName) ? "YouLink" : cfg.FromName.Trim();
@@ -309,9 +401,9 @@ public sealed class EmailOtpService
         {
             sender = new { name = fromName, email = cfg.FromEmail!.Trim() },
             to = new[] { new { email = recipientEmail } },
-            subject = BuildEmailSubject(code),
-            htmlContent = BuildEmailHtml(code, contextLabel),
-            textContent = BuildEmailPlainText(code, contextLabel),
+            subject,
+            htmlContent,
+            textContent,
             headers = new Dictionary<string, string>
             {
                 ["X-Entity-Ref-ID"] = Guid.NewGuid().ToString("N")
@@ -325,11 +417,20 @@ public sealed class EmailOtpService
         return await ExecuteProviderRequestAsync(req, "Brevo", ct);
     }
 
-    private static async Task<(bool Ok, string? ErrorMessage)> SendViaSmtpAsync(
+    private static Task<(bool Ok, string? ErrorMessage)> SendViaSmtpAsync(
         EmailOtpConfig cfg,
         string recipientEmail,
         string code,
         string contextLabel,
+        CancellationToken ct) =>
+        SendCustomViaSmtpAsync(cfg, recipientEmail, BuildEmailSubject(code), BuildEmailHtml(code, contextLabel), BuildEmailPlainText(code, contextLabel), ct);
+
+    private static async Task<(bool Ok, string? ErrorMessage)> SendCustomViaSmtpAsync(
+        EmailOtpConfig cfg,
+        string recipientEmail,
+        string subject,
+        string htmlBody,
+        string _,
         CancellationToken ct)
     {
         try
@@ -340,8 +441,8 @@ public sealed class EmailOtpService
             using var message = new MailMessage
             {
                 From = new MailAddress(fromEmail, fromName),
-                Subject = BuildEmailSubject(code),
-                Body = BuildEmailHtml(code, contextLabel),
+                Subject = subject,
+                Body = htmlBody,
                 IsBodyHtml = true
             };
             message.To.Add(recipientEmail);

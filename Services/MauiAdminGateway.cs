@@ -1260,6 +1260,32 @@ public sealed class MauiAdminGateway
         return body?.Message ?? "✓ E-mail confirmado com sucesso!";
     }
 
+    public async Task<CloudClaimFreeTrialResponse> ClaimFreePremiumTrialAsync(CancellationToken ct = default)
+    {
+        EnsureAuthenticated();
+        var cloudToken = GoogleCloudSyncService.GetCachedCloudSessionToken(CurrentWorkspaceId);
+        if (string.IsNullOrWhiteSpace(cloudToken))
+            throw new DomainException("Saia e entre novamente na sua conta para ativar os 7 dias grátis do Plano Premium.");
+
+        var centralUrl = WhatsAppLinkBuilder.NormalizePublicServerUrl(LatestAdminCentralServerUrl);
+        if (string.IsNullOrWhiteSpace(centralUrl))
+            centralUrl = AppUpdateCatalog.DefaultCentralPlatformServerUrl;
+
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(18) };
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{centralUrl.TrimEnd('/')}/api/cloud/accounts/claim-free-trial");
+        req.Headers.TryAddWithoutValidation("X-YouLink-Cloud-Token", cloudToken);
+
+        using var resp = await client.SendAsync(req, ct);
+        var body = await resp.Content.ReadFromJsonAsync<CloudClaimFreeTrialResponse>(cancellationToken: ct);
+        if (!resp.IsSuccessStatusCode || body is null || !body.Success)
+        {
+            throw new DomainException(body?.Message ?? "Não foi possível ativar o período de teste grátis nesta conta.");
+        }
+
+        await RefreshPlanFromCentralCloudBestEffortAsync(forceRefresh: true);
+        return body;
+    }
+
     public async Task<string> SendEmailChangeOtpAsync(string newEmail, CancellationToken ct = default)
     {
         EnsureAuthenticated();

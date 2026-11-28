@@ -309,7 +309,14 @@ public sealed record CloudPlanStatusDto(
     bool IsRecurringSubscription = false,
     DateTimeOffset? BillingGraceEndsAt = null,
     bool IsBillingSuspended = false,
-    string? BillingWarningMessage = null);
+    string? BillingWarningMessage = null,
+    bool IsFreeTrial = false,
+    bool CanClaimFreeTrial = false);
+
+public sealed record CloudClaimFreeTrialResponse(
+    bool Success,
+    string Message,
+    CloudPlanStatusDto? PlanStatus = null);
 
 public sealed record RemoteVerifyClientVipRequest(
     string? TargetEmail = null,

@@ -116,6 +116,33 @@ else
         </div>
     </section>
 
+    <!-- Banner de Teste Grátis de 7 Dias do Plano Premium (1 vez por conta verificada) -->
+    @if (Gateway.IsAdmin && !HasActiveIntermediatePlan && !HasActivePremiumPlan)
+    {
+        <section class="adm-card" style="margin-bottom: 1.25rem; border: 1.5px solid var(--adm-accent); background: color-mix(in srgb, var(--adm-accent) 9%, var(--adm-surface));">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+                <div style="flex: 1 1 320px;">
+                    <div style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: var(--adm-accent); margin-bottom: 0.25rem;">
+                        🎁 Oferta de Experimentação • Sem Cartão
+                    </div>
+                    <h2 style="margin: 0 0 0.3rem; font-size: 1.15rem; font-weight: 800;">
+                        Experimente o Plano Premium Sob Medida por 7 dias grátis
+                    </h2>
+                    <p style="margin: 0; font-size: 0.88rem; color: var(--adm-muted); line-height: 1.45;">
+                        Libere agora todos os <strong>10 temas profissionais</strong> (incluindo vitrines escuras), relatórios completos de vendas e Pix direto na sua conta. Ao final dos 7 dias, se não renovar, sua loja volta automaticamente ao Básico sem cobrança.
+                    </p>
+                </div>
+                <button type="button"
+                        class="adm-btn adm-btn-accent"
+                        style="padding: 0.75rem 1.25rem; font-weight: 800; white-space: nowrap;"
+                        disabled="@_claimingTrial"
+                        @onclick="ClaimFreeTrialOnPlansPageAsync">
+                    @(_claimingTrial ? "Ativando 7 dias..." : "🎁 Ativar 7 Dias Grátis Agora")
+                </button>
+            </div>
+        </section>
+    }
+
     <!-- Comparativo dos 3 Planos (clique em qualquer card para contratar/vender o plano) -->
     <section class="plans-grid" style="margin-bottom: 1.4rem;">
         <!-- Básico -->
@@ -440,6 +467,7 @@ else
     private bool _loading = true;
     private bool _savingPreset;
     private bool _redeemingCode;
+    private bool _claimingTrial;
     private string _selectedPresetKey = "minimalista-luxo";
     private string _activePresetKey = "minimalista-luxo";
     private string _giftCardCode = string.Empty;
@@ -611,6 +639,33 @@ else
         finally
         {
             _savingPreset = false;
+        }
+    }
+
+    private async Task ClaimFreeTrialOnPlansPageAsync()
+    {
+        if (_claimingTrial || !Gateway.IsAdmin)
+            return;
+
+        _claimingTrial = true;
+        _error = null;
+        _successMessage = null;
+        try
+        {
+            var res = await Gateway.ClaimFreePremiumTrialAsync();
+            _settings = await Gateway.GetStoreSettingsAsync();
+            BrandState.ApplyFromAdminSettings(_settings);
+            _activePresetKey = StoreDesignPresets.ResolveByPresetKeyForPlan(BrandState.EffectivePlanTier, _settings.Design?.PresetKey).PresetKey;
+            _selectedPresetKey = _activePresetKey;
+            _successMessage = res.Message;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _claimingTrial = false;
         }
     }
 

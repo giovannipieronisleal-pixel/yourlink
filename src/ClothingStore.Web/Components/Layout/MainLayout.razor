@@ -34,9 +34,9 @@
 
                 <nav class="lux-nav" aria-label="Navegação do portal YouLink">
                     <a href="/#o-que-e" class="lux-nav-link">O que é</a>
-                    <a href="/#downloads" class="lux-nav-link">Baixar App</a>
-                    <a href="/como-instalar" class="lux-nav-link">Como Instalar</a>
                     <a href="/#planos" class="lux-nav-link">Planos</a>
+                    <a href="/#faq" class="lux-nav-link">Dúvidas</a>
+                    <a href="/#downloads" class="lux-nav-link">Baixar App</a>
                     @if (!string.IsNullOrWhiteSpace(PortalSupportWhatsappUrl))
                     {
                         <a href="@PortalSupportWhatsappUrl"
@@ -46,8 +46,8 @@
                             💬 Suporte
                         </a>
                     }
-                    <a href="/#downloads" class="lux-btn lux-btn-primary lux-btn-sm">
-                        ⬇️ Baixar Grátis
+                    <a href="/painel/index.html" class="lux-btn lux-btn-primary lux-btn-sm">
+                        ⚡ Criar Loja Grátis
                     </a>
                 </nav>
             }
@@ -161,10 +161,29 @@
                     }
                     <a href="@StorePrivacyHref">Privacidade (LGPD)</a>
                     <a href="@StoreTermsHref">Termos de Uso</a>
+                    @if (ShouldShowViralYouLinkBadge)
+                    {
+                        <a href="/?ref=vitrine"
+                           title="Crie sua loja online com Pix e WhatsApp no YouLink"
+                           style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.28rem 0.72rem; border-radius: 999px; background: var(--brand-surface-subtle, rgba(37,99,235,0.08)); border: 1px solid var(--brand-border, rgba(37,99,235,0.25)); font-size: 0.78rem; font-weight: 700; text-decoration: none;">
+                            ⚡ Feito com <strong>YouLink</strong> — Crie sua loja grátis
+                        </a>
+                    }
                 </div>
             }
         </div>
     </footer>
+
+    @if (_isPortalMode && !string.IsNullOrWhiteSpace(PortalSupportWhatsappUrl))
+    {
+        <a href="@PortalSupportWhatsappUrl"
+           target="_blank"
+           rel="noopener noreferrer"
+           aria-label="Falar com vendas e suporte YouLink no WhatsApp"
+           style="position: fixed; right: 1.15rem; bottom: 1.15rem; z-index: 950; display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.72rem 1.05rem; border-radius: 999px; background: #16a34a; color: #ffffff; font-weight: 800; font-size: 0.88rem; text-decoration: none; box-shadow: 0 10px 25px rgba(22, 163, 74, 0.38);">
+            💬 Tirar dúvida no WhatsApp
+        </a>
+    }
 
     @if (!_isPortalMode && _store is { IsSiteActive: true })
     {
@@ -325,6 +344,11 @@
         string.IsNullOrWhiteSpace(_store?.StoreName)
             ? "L"
             : _store.StoreName.Trim()[..1].ToUpperInvariant();
+
+    private bool ShouldShowViralYouLinkBadge =>
+        _store is null ||
+        !string.Equals(_store.PlanTier, ClothingStore.Domain.Entities.StoreSettings.PlanTierPremium, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(_store.ActivePlanBillingKind, "TesteGratis7Dias", StringComparison.OrdinalIgnoreCase);
 
     protected override async Task OnInitializedAsync()
     {

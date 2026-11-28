@@ -60,6 +60,10 @@ export default {
         const headers = new Headers(assetRes.headers);
         headers.set("Cache-Control", "no-cache, must-revalidate");
         headers.set("X-YouLink-Edge-Asset", "cloudflare-pwa");
+        headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("X-Frame-Options", "DENY");
+        headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
         return new Response(assetRes.body, {
           status: assetRes.status,
           statusText: assetRes.statusText,
@@ -102,6 +106,9 @@ export default {
 
     const responseHeaders = new Headers(originResponse.headers);
     responseHeaders.set("X-YouLink-Edge-Proxy", "cloudflare-worker");
+    responseHeaders.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    if (!responseHeaders.has("X-Content-Type-Options")) responseHeaders.set("X-Content-Type-Options", "nosniff");
+    if (!responseHeaders.has("X-Frame-Options")) responseHeaders.set("X-Frame-Options", "DENY");
 
     if (cacheTtl > 0 && originResponse.status === 200) {
       responseHeaders.set("Cache-Control", `public, max-age=${cacheTtl}, stale-while-revalidate=${cacheTtl * 5}`);
